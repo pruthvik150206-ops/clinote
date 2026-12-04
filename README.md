@@ -1,4 +1,4 @@
-# Clinical Notes NLP — Hackathon Problem 1
+# Clinote — Clinical Notes NLP (Hackathon Problem 1)
 
 Extracts **diseases, symptoms, medications, allergies and treatment recommendations** from
 **unstructured clinical notes**, links them with **relations**, and maps them to **SNOMED CT /
@@ -30,6 +30,26 @@ python -m clinical_nlp watch ./inbox --db notes.db --interval 5
 export CLINICAL_NLP_API_KEY=$(python -c "import secrets;print(secrets.token_urlsafe(32))")
 python -m clinical_nlp serve --port 8080
 ```
+
+## Web GUI
+A browser interface is built into the server: start it and open **http://127.0.0.1:8080**.
+
+```bash
+pip install -r requirements.txt
+CLINICAL_NLP_ALLOW_NO_AUTH=1 python -m clinical_nlp serve    # local demo, no API key
+# or, with a key:  CLINICAL_NLP_API_KEY=your-key python -m clinical_nlp serve
+```
+
+1. Paste a clinical note into the text box (a sample note is pre-filled).
+2. If the server was started with `CLINICAL_NLP_API_KEY`, enter that key; otherwise leave it blank.
+3. Click **Analyze**. Results appear as cards for **conditions, symptoms, medications, allergies
+   and treatments**, each tagged with its assertion (present, negated, …) and mapped codes
+   (SNOMED CT / ICD-10-CM / RxNorm). Expand **Raw JSON** for the full API response.
+
+The page (`clinical_nlp/gui.py`, served at `/`) contains no patient data and loads without a key;
+it calls `POST /v1/analyze`, which still requires the key when one is set. Use `--host`/`--port`
+to change where it listens. "Connection failed" in the browser usually means the server is not
+running, e.g. Flask is missing from the Python you started it with (`pip install -r requirements.txt`).
 
 ## API (header `X-API-Key` on everything except `/health`)
 | Method & path | Purpose |

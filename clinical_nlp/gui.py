@@ -3,7 +3,7 @@
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Clinical NLP</title>
+<title>Clinote</title>
 <style>
  body{font-family:system-ui,sans-serif;max-width:960px;margin:24px auto;padding:0 16px;color:#1d2433;background:#f6f7f9}
  h1{font-size:22px;margin:0 0 4px} p.sub{margin:0 0 16px;color:#5a6478;font-size:14px}
@@ -19,7 +19,7 @@ PAGE = """<!doctype html>
  .neg{background:#fbe4e4} .code{color:#5a6478;font-size:12px}
  .err{color:#b42318;font-weight:600} details{margin-top:16px} pre{white-space:pre-wrap;font-size:12px}
 </style></head><body>
-<h1>Clinical NLP</h1>
+<h1>Clinote</h1>
 <p class="sub">Paste a clinical note to extract conditions, symptoms, medications and allergies.
 Not a medical device &mdash; outputs need clinician review.</p>
 <textarea id="text">Patient is a 54-year-old with type 2 diabetes and hypertension. Denies chest pain.
