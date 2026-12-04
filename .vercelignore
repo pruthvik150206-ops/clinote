@@ -1,0 +1,13 @@
+tests/
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+.vscode/
+.env
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+.env*
+.vercel

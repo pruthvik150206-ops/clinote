@@ -19,7 +19,7 @@ abbreviations, typos, run-on sentences, CRLF/control characters.
 ## Quick start
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest                                   # 77 tests
+python -m pytest                                   # 97 tests
 python -m clinical_nlp analyze samples/note_discharge.txt --summary
 python -m clinical_nlp analyze - < notes.txt       # stdin: NDJSON or blank-line separated notes
 
@@ -31,25 +31,65 @@ export CLINICAL_NLP_API_KEY=$(python -c "import secrets;print(secrets.token_urls
 python -m clinical_nlp serve --port 8080
 ```
 
-## Web GUI
-A browser interface is built into the server: start it and open **http://127.0.0.1:8080**.
+## Web interface
+Clinote has a browser interface, served by the same app at `/`.
+
+**Live demo:** https://clinote-mu.vercel.app  ·  **Run locally:**
 
 ```bash
 pip install -r requirements.txt
-CLINICAL_NLP_ALLOW_NO_AUTH=1 python -m clinical_nlp serve    # local demo, no API key
+CLINICAL_NLP_ALLOW_NO_AUTH=1 python -m clinical_nlp serve    # then open http://127.0.0.1:8080
 # or, with a key:  CLINICAL_NLP_API_KEY=your-key python -m clinical_nlp serve
 ```
 
-1. Paste a clinical note into the text box (a sample note is pre-filled).
-2. If the server was started with `CLINICAL_NLP_API_KEY`, enter that key; otherwise leave it blank.
-3. Click **Analyze**. Results appear as cards for **conditions, symptoms, medications, allergies
-   and treatments**, each tagged with its assertion (present, negated, …) and mapped codes
-   (SNOMED CT / ICD-10-CM / RxNorm). Expand **Raw JSON** for the full API response.
+Clinote is built for **patients and families**, not just clinicians:
 
-The page (`clinical_nlp/gui.py`, served at `/`) contains no patient data and loads without a key;
-it calls `POST /v1/analyze`, which still requires the key when one is set. Use `--host`/`--port`
-to change where it listens. "Connection failed" in the browser usually means the server is not
-running, e.g. Flask is missing from the Python you started it with (`pip install -r requirements.txt`).
+* **Photo of a note (default):** take a photo with the phone camera, choose an image, or drag one in.
+  Two readers:
+  * **Handwriting reader** - Claude vision (`claude-opus-5-5`, `POST /v1/ocr`) transcribes the photo,
+    handwritten or printed. Enabled when `ANTHROPIC_API_KEY` is set on the server. The photo is sent
+    to Anthropic only to read the words; the model does *not* interpret anything medically.
+  * **Basic reader** - Tesseract.js runs in the browser for printed/typed notes; the photo never
+    leaves the device. Always available.
+
+  The text that was read is shown so the user can fix mistakes, then it is explained automatically.
+* **Type or paste**, open a `.txt` file, or click a sample note.
+* **Simple explanation (first tab):** a plain-language summary built by `clinical_nlp/plain.py` from a
+  fixed, reviewed dictionary (never generated, so nothing is invented): health problems in everyday
+  words with a one-line meaning, how the patient was feeling, each medicine with *what it is for*
+  and *how to take it* ("650 mg, three times a day"), allergies to avoid, what to do next, good news
+  (findings the note rules out), family history, and the doctor's shorthand explained
+  (c/o, h/o, BD, TDS, PRN, HTN, SOB …). It has **Read aloud** (browser speech), **Bigger text**, and an
+  emergency banner when the note mentions chest pain, stroke, anaphylaxis, sepsis or heart attack.
+* **For doctors:** annotated note with highlighted entities, coded summary (SNOMED CT / ICD-10-CM /
+  RxNorm), medication table, allergies & plan, relations and the raw JSON.
+* Light and dark themes; works on phones.
+
+`POST /v1/analyze` now also returns this explanation under `"plain"` (send `"plain": false` to skip it).
+"Could not reach the API" usually means the server is not running, e.g. Flask is missing from the
+Python you started it with.
+
+## Deploying on Vercel
+The repo deploys as-is: Vercel's Python runtime serves the Flask `app` defined in `app.py`.
+
+```bash
+npm i -g vercel
+vercel deploy --prod          # first run links/creates the project
+```
+
+Hosted-demo behaviour (set in `app.py`, override with environment variables):
+
+| Variable | Default on Vercel | Effect |
+|---|---|---|
+| `CLINICAL_NLP_PUBLIC_ANALYZE` | `1` | `POST /v1/analyze` needs no key; such calls are **never stored** |
+| `CLINICAL_NLP_PUBLIC_MAX_CHARS` | `20000` | size limit for keyless notes (HTTP 413 above it) |
+| `CLINICAL_NLP_API_KEY` | random per instance | required for every `/v1/notes` endpoint; set it to use them |
+| `ANTHROPIC_API_KEY` | unset | turns on the handwriting reader (`POST /v1/ocr`); unset = basic in-browser reader only |
+| `CLINICAL_NLP_OCR_PER_MIN` | `5` | photos per minute per visitor for keyless callers (each read is a paid API call) |
+
+Serverless instances have no durable disk, so the `/v1/notes` store is in-memory there; use the
+gunicorn deployment below (with a real `CLINICAL_NLP_DB`) when you need persistence. Set
+`CLINICAL_NLP_PUBLIC_ANALYZE=0` to require the key for analysis too.
 
 ## API (header `X-API-Key` on everything except `/health`)
 | Method & path | Purpose |

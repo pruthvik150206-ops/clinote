@@ -147,7 +147,7 @@ def test_api_validation(client, payload):
 
 def test_api_rejects_non_json_and_big_bodies(client):
     assert client.post("/v1/analyze", data="plain", headers=H).status_code == 400
-    big = {"text": "a" * (3 * 1024 * 1024)}
+    big = {"text": "a" * (5 * 1024 * 1024)}   # over the 4 MiB default body limit
     assert client.post("/v1/analyze", json=big, headers=H).status_code == 413
 
 

@@ -1,0 +1,317 @@
+"""Plain-language explanation of an analysis, for patients and families.
+
+Deterministic on purpose: every explanation comes from the reviewed dictionaries below, never
+from a generative model, so the same note always gets the same wording and nothing is invented.
+Unknown terms are passed through with a neutral "ask your doctor" line instead of a guess.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+# preferred concept name -> (everyday name, one-line explanation)
+CONDITIONS: dict[str, tuple[str, str]] = {
+    "Hypertension": ("High blood pressure", "Blood pushes too hard against the walls of the blood vessels. Over time this strains the heart, kidneys and brain."),
+    "Type 2 diabetes mellitus": ("Type 2 diabetes (high blood sugar)", "The body does not use insulin well, so sugar builds up in the blood."),
+    "Diabetes mellitus": ("Diabetes (high blood sugar)", "The body cannot control the amount of sugar in the blood."),
+    "Asthma": ("Asthma", "The airways in the lungs swell and narrow, which can cause wheezing and shortness of breath."),
+    "Pneumonia": ("Pneumonia (lung infection)", "An infection that fills the small air sacs of the lungs with fluid."),
+    "Myocardial infarction": ("Heart attack", "Part of the heart muscle did not get enough blood, usually because an artery was blocked."),
+    "Heart failure": ("Heart failure (weak heart pump)", "The heart does not pump as strongly as it should, so fluid can build up in the body."),
+    "Chronic obstructive pulmonary disease": ("COPD (long-term lung disease)", "Long-lasting damage to the lungs that makes breathing out difficult, often linked to smoking."),
+    "Chronic kidney disease": ("Long-term kidney disease", "The kidneys are slowly losing their ability to clean the blood."),
+    "Hypothyroidism": ("Underactive thyroid", "The thyroid gland in the neck makes too little hormone, which can cause tiredness and weight gain."),
+    "Migraine": ("Migraine", "Strong, repeated headaches, sometimes with sickness or sensitivity to light."),
+    "Urinary tract infection": ("Urine infection (UTI)", "An infection in the bladder or urine passages, often causing burning when passing urine."),
+    "Atrial fibrillation": ("Irregular heartbeat (AFib)", "The heart beats unevenly and often fast, which raises the risk of blood clots and stroke."),
+    "Depressive disorder": ("Depression", "A lasting low mood or loss of interest that affects daily life. It is a medical condition and can be treated."),
+    "Anemia": ("Anaemia (low blood count)", "Too few healthy red blood cells, which can make you tired and short of breath."),
+    "Hyperlipidemia": ("High cholesterol", "Too much fat (cholesterol) in the blood, which can clog the blood vessels."),
+    "Gastroesophageal reflux disease": ("Acid reflux (GERD)", "Stomach acid comes back up into the food pipe, causing heartburn."),
+    "Stroke": ("Stroke", "Blood flow to part of the brain was blocked or a vessel in the brain bled."),
+    "Sepsis": ("Sepsis (serious infection)", "The body's reaction to an infection is harming its own organs. It is an emergency."),
+    "Influenza": ("Flu", "A viral infection of the nose, throat and lungs."),
+    "COVID-19": ("COVID-19", "An infection caused by the coronavirus that mainly affects breathing."),
+    "Obesity": ("Obesity (high body weight)", "Body weight is high enough to raise the risk of other health problems."),
+    "Gout": ("Gout", "Crystals form in a joint, often the big toe, causing sudden painful swelling."),
+    "Osteoarthritis": ("Joint wear-and-tear (osteoarthritis)", "The cushioning in the joints wears down, causing pain and stiffness."),
+    "Epilepsy": ("Epilepsy (seizures)", "A brain condition that causes repeated seizures (fits)."),
+    "Allergic rhinitis": ("Hay fever (nose allergy)", "Sneezing and a runny or blocked nose caused by an allergy, such as to pollen or dust."),
+    "Bronchitis": ("Bronchitis (chest infection)", "The main airways of the lungs are swollen, causing a cough with mucus."),
+    "Upper respiratory tract infection": ("Common cold / throat infection", "An infection of the nose, sinuses or throat, usually caused by a virus."),
+    "Pharyngitis": ("Sore throat infection", "The back of the throat is swollen and painful, from a virus or bacteria (for example strep throat)."),
+}
+
+SYMPTOMS: dict[str, tuple[str, str]] = {
+    "Fever": ("Fever", "A high body temperature, usually a sign that the body is fighting an infection."),
+    "Cough": ("Cough", ""),
+    "Dyspnea": ("Shortness of breath", "Feeling that you cannot get enough air."),
+    "Chest pain": ("Chest pain", "Pain or pressure in the chest. New chest pain always needs urgent medical attention."),
+    "Headache": ("Headache", ""),
+    "Nausea": ("Feeling sick (nausea)", "Feeling like you might vomit."),
+    "Vomiting": ("Vomiting", "Being sick / throwing up."),
+    "Fatigue": ("Tiredness", "Feeling very tired or weak."),
+    "Dizziness": ("Dizziness", "Feeling light-headed, unsteady or that the room is spinning."),
+    "Abdominal pain": ("Stomach pain", "Pain in the belly area."),
+    "Diarrhea": ("Diarrhoea (loose stools)", "Passing loose or watery stools often."),
+    "Palpitations": ("Racing or pounding heartbeat", "Feeling your heart beating fast, hard or unevenly."),
+    "Edema": ("Swelling from fluid (oedema)", "Extra fluid in the body, often in the legs or ankles."),
+    "Sore throat": ("Sore throat", ""),
+    "Rash": ("Rash", "A change in the skin's colour or texture, such as red spots."),
+    "Urticaria": ("Hives", "Itchy, raised red bumps on the skin, often from an allergy."),
+    "Pruritus": ("Itching", ""),
+    "Anaphylaxis": ("Severe allergic reaction (anaphylaxis)", "A sudden, life-threatening allergic reaction that can affect breathing. It is an emergency."),
+    "Angioedema": ("Deep swelling (angioedema)", "Swelling under the skin, often of the lips, eyes or throat, usually from an allergy."),
+    "Swelling": ("Swelling", ""),
+    "Polyuria": ("Passing a lot of urine", "Needing to pass urine much more than usual."),
+    "Polydipsia": ("Very thirsty", "Feeling unusually thirsty all the time."),
+    "Weight loss": ("Weight loss", ""),
+    "Back pain": ("Back pain", ""),
+    "Wheezing": ("Wheezing", "A whistling sound when breathing, from narrowed airways."),
+    "Joint pain": ("Joint pain", ""),
+}
+
+# preferred medicine name -> (also known as, what it is for)
+MEDICINES: dict[str, tuple[str, str]] = {
+    "Metformin": ("", "Lowers blood sugar in type 2 diabetes."),
+    "Lisinopril": ("", "Lowers blood pressure and protects the heart and kidneys."),
+    "Amlodipine": ("", "Lowers blood pressure by relaxing the blood vessels."),
+    "Atorvastatin": ("", "Lowers cholesterol to protect the heart and blood vessels."),
+    "Simvastatin": ("", "Lowers cholesterol to protect the heart and blood vessels."),
+    "Aspirin": ("", "At low dose it thins the blood to prevent clots; at higher dose it treats pain and fever."),
+    "Ibuprofen": ("Brufen, Advil", "Pain killer that also reduces swelling and fever (an NSAID)."),
+    "Acetaminophen": ("Paracetamol, Tylenol, Crocin", "Pain killer and fever reducer."),
+    "Amoxicillin": ("", "Antibiotic for bacterial infections (penicillin family)."),
+    "Azithromycin": ("", "Antibiotic for bacterial infections."),
+    "Ciprofloxacin": ("", "Antibiotic for bacterial infections."),
+    "Doxycycline": ("", "Antibiotic for bacterial infections."),
+    "Ceftriaxone": ("", "Antibiotic given by injection for serious infections."),
+    "Omeprazole": ("", "Reduces stomach acid for heartburn, reflux and ulcers."),
+    "Levothyroxine": ("Thyroxine", "Thyroid hormone replacement for an underactive thyroid."),
+    "Insulin glargine": ("Long-acting insulin", "Long-acting insulin injection to control blood sugar."),
+    "Albuterol": ("Salbutamol, Ventolin", "Reliever inhaler that quickly opens the airways."),
+    "Warfarin": ("", "Blood thinner that prevents clots. Needs regular blood tests (INR)."),
+    "Furosemide": ("Lasix", "Water tablet that removes extra fluid from the body."),
+    "Metoprolol": ("", "Slows the heart rate and lowers blood pressure."),
+    "Losartan": ("", "Lowers blood pressure and protects the kidneys."),
+    "Prednisone": ("Steroid", "Steroid that reduces swelling and calms the immune system."),
+    "Sertraline": ("", "Antidepressant for depression and anxiety."),
+    "Clopidogrel": ("Plavix", "Stops blood cells sticking together, to prevent clots (often after a heart stent)."),
+    "Ondansetron": ("", "Stops nausea and vomiting."),
+    "Gabapentin": ("", "Treats nerve pain and seizures."),
+    "Cetirizine": ("", "Antihistamine for allergies, itching and hives."),
+    "Codeine": ("", "Strong pain killer (opioid); can cause drowsiness."),
+    "Morphine": ("", "Very strong pain killer (opioid)."),
+    "Penicillin": ("", "Antibiotic for bacterial infections."),
+    "Sulfonamide antibiotics": ("Sulfa drugs", "A group of antibiotics."),
+    "NSAIDs": ("Anti-inflammatory pain killers", "Pain killers such as ibuprofen, diclofenac and naproxen."),
+}
+
+ALLERGENS: dict[str, str] = {
+    "Latex": "Latex (rubber gloves, balloons)",
+    "Peanuts": "Peanuts",
+    "Tree nuts": "Tree nuts (such as almonds, cashews, walnuts)",
+    "Shellfish": "Shellfish (prawns, crab, lobster)",
+    "Eggs": "Eggs",
+    "Iodinated contrast media": "X-ray / CT scan dye (iodine contrast)",
+    "Insect venom": "Insect stings (bee, wasp)",
+    "Pollen": "Pollen",
+    "Sulfonamide antibiotics": "Sulfa antibiotics (sulfa drugs)",
+    "NSAIDs": "Anti-inflammatory pain killers (NSAIDs such as ibuprofen)",
+}
+
+FREQUENCY = {
+    "once daily": "once a day", "twice daily": "twice a day", "three times daily": "three times a day",
+    "four times daily": "four times a day", "at bedtime": "at bedtime", "every morning": "every morning",
+    "weekly": "once a week",
+}
+ROUTE = {
+    "oral": "by mouth", "intravenous": "into a vein (drip)", "intramuscular": "as an injection into a muscle",
+    "subcutaneous": "as an injection under the skin", "sublingual": "under the tongue",
+    "inhalation": "breathed in (inhaler)", "topical": "on the skin",
+}
+MED_STATUS = {
+    "started": "New - started", "continued": "Keep taking", "stopped": "Stopped or paused",
+    "adjusted": "Dose changed", "recommended": "Recommended", "current": "Taking",
+    "not_taking": "Not taking",
+}
+
+# shorthand doctors write -> meaning (matched as whole words, case-insensitive unless noted)
+ABBREVIATIONS: dict[str, str] = {
+    "pt": "patient", "c/o": "complains of", "h/o": "history of", "hx": "history", "y/o": "years old",
+    "yo": "years old", "dx": "diagnosis", "rx": "prescription / treatment", "tx": "treatment",
+    "sx": "symptoms", "r/o": "rule out (check that it is not)", "f/u": "follow-up", "w/": "with",
+    "w/o": "without", "s/p": "after (a procedure)", "nka": "no known allergies",
+    "nkda": "no known drug allergies", "po": "by mouth", "iv": "into a vein", "prn": "only when needed",
+    "sos": "only when needed", "od": "once a day", "qd": "once a day", "bd": "twice a day",
+    "bid": "twice a day", "tds": "three times a day", "tid": "three times a day",
+    "qid": "four times a day", "qds": "four times a day", "qhs": "at bedtime", "hs": "at bedtime",
+    "stat": "immediately", "tab": "tablet", "cap": "capsule", "mg": "milligrams",
+    "ml": "millilitres", "htn": "high blood pressure", "dm": "diabetes", "t2dm": "type 2 diabetes",
+    "sob": "shortness of breath", "cp": "chest pain", "mi": "heart attack",
+    "nstemi": "a type of heart attack", "stemi": "a type of heart attack", "ckd": "long-term kidney disease",
+    "copd": "long-term lung disease", "uti": "urine infection", "urti": "cold / throat infection",
+    "afib": "irregular heartbeat", "af": "irregular heartbeat", "gerd": "acid reflux",
+    "ecg": "heart tracing (ECG)", "ekg": "heart tracing (ECG)", "inr": "blood-clotting test (for warfarin)",
+    "bp": "blood pressure", "hr": "heart rate", "temp": "temperature", "pmh": "past medical history",
+    "hpi": "story of the current illness", "nsaids": "anti-inflammatory pain killers",
+    "nsaid": "anti-inflammatory pain killer", "x": "for (a length of time)",
+}
+_ABBR_RE = re.compile(
+    r"(?<![A-Za-z/])(" + "|".join(sorted((re.escape(a) for a in ABBREVIATIONS), key=len, reverse=True)) + r")(?![A-Za-z/])",
+    re.I)
+_AMBIGUOUS = {"x", "od", "hr", "temp", "stat", "tab", "cap", "dm", "af", "hs", "sos", "mi", "cp", "ml", "mg"}
+
+ASK = "Ask your doctor or pharmacist what this means for you."
+
+
+def _cond(term: str) -> tuple[str, str]:
+    return CONDITIONS.get(term) or SYMPTOMS.get(term) or (term, "")
+
+
+def _join(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _glossary(text: str) -> list[dict[str, str]]:
+    seen: dict[str, dict[str, str]] = {}
+    for m in _ABBR_RE.finditer(text):
+        raw = m.group(1)
+        key = raw.lower()
+        # short/ambiguous shorthand only counts when written the way doctors write it
+        if key in _AMBIGUOUS and not (raw.isupper() or key in ("mg", "ml") or "/" in raw):
+            continue
+        if key in ("x",) or key in seen:
+            continue
+        seen[key] = {"short": raw, "means": ABBREVIATIONS[key]}
+    return list(seen.values())
+
+
+def _simplify_sentence(text: str) -> str:
+    def repl(m: re.Match[str]) -> str:
+        raw = m.group(1)
+        key = raw.lower()
+        if key in ("mg", "ml", "x") or (key in _AMBIGUOUS and not raw.isupper()):
+            return raw
+        return ABBREVIATIONS[key]
+    out = _ABBR_RE.sub(repl, text.strip())
+    out = re.sub(r"\s*>=?\s*", " more than ", out)
+    out = re.sub(r"\s*<=?\s*", " less than ", out)
+    out = re.sub(r"^\d+[.)]\s*", "", out)
+    return out[:1].upper() + out[1:]
+
+
+def explain(result: dict[str, Any], note_text: str = "") -> dict[str, Any]:
+    """Turn an analyze_note() result into patient-friendly sections."""
+    ents = result.get("entities", {})
+    summary = result.get("summary", {})
+    rels = result.get("relations", [])
+
+    treats: dict[str, list[str]] = {}
+    for r in rels:
+        if r.get("type") == "TREATS":
+            treats.setdefault(str(r.get("source_text", "")).lower(), []).append(str(r.get("target_text", "")))
+
+    has, maybe, past, ruled_out, family, feeling = [], [], [], [], [], []
+    for kind in ("conditions", "symptoms"):
+        for c in summary.get(kind, []):
+            name, why = _cond(c["term"])
+            item = {"name": name, "medical_term": c["term"], "explanation": why or ("" if kind == "symptoms" else ASK)}
+            if c.get("experiencer") == "family":
+                family.append(item)
+            elif c.get("assertion") == "absent":
+                ruled_out.append(item)
+            elif c.get("assertion") == "possible":
+                maybe.append(item)
+            elif kind == "symptoms":
+                feeling.append(item)
+            elif c.get("temporality") == "historical":
+                past.append(item)
+            else:
+                has.append(item)
+
+    medicines = []
+    written: dict[str, str] = {}
+    for e in ents.get("medications", []):
+        pref = (e.get("concept") or {}).get("preferred")
+        if pref and e.get("text") and pref.lower() not in written:
+            written[pref.lower()] = e["text"]
+    prn_names = {(e.get("concept") or {}).get("preferred", e.get("text", "")).lower()
+                 for e in ents.get("medications", []) if e.get("as_needed")}
+    for m in summary.get("medications", []):
+        if m.get("assertion") == "absent" or m.get("status") == "not_taking":
+            continue
+        aka, purpose = MEDICINES.get(m["term"], ("", ""))
+        how = []
+        if m.get("dose"):
+            how.append(f"Dose: {m['dose']}")
+        if m.get("frequency"):
+            how.append(FREQUENCY.get(m["frequency"], m["frequency"]))
+        if m["term"].lower() in prn_names:
+            how.append("only when needed")
+        for_what = treats.get(m["term"].lower(), [])
+        surface = written.get(m["term"].lower(), "")
+        # show the name the way it is written on the paper (e.g. "Paracetamol"), plus the standard name
+        shown = surface[:1].upper() + surface[1:] if surface and surface.lower() != m["term"].lower() else m["term"]
+        aka_list = [a for a in (x.strip() for x in aka.split(",")) if a and a.lower() != shown.lower()]
+        medicines.append({
+            "name": shown, "medical_name": m["term"] if shown != m["term"] else "",
+            "also_known_as": ", ".join(aka_list),
+            "what_it_is_for": purpose or ASK,
+            "for_condition": _join([_cond(t.title())[0] if t.title() in CONDITIONS else t for t in for_what]) if for_what else "",
+            "how_to_take": ", ".join(how) if how else "Follow the dose on the label or as your doctor said.",
+            "status": MED_STATUS.get(m.get("status", ""), ""),
+        })
+
+    allergies, no_known = [], False
+    for a in ents.get("allergies", []):
+        if a.get("type") == "allergy_status":
+            no_known = no_known or a.get("status") == "no_known_allergies"
+            continue
+        if a.get("assertion") == "absent":
+            continue
+        sub = a.get("substance") or {}
+        pref = (sub.get("concept") or {}).get("preferred") or sub.get("text", "")
+        name = ALLERGENS.get(pref) or (pref if pref not in MEDICINES else f"{pref} ({MEDICINES[pref][1].rstrip('.').lower()})")
+        reactions = [(_cond(x.get("concept", {}).get("preferred", x.get("text", "")))[0] if x.get("concept") else x.get("text", ""))
+                     for x in a.get("reactions", [])]
+        allergies.append({"avoid": name, "reaction": _join(reactions) if reactions else "",
+                          "note": "Tell every doctor, nurse and pharmacist about this allergy."})
+
+    steps = []
+    for t in ents.get("treatments", []):
+        text = _simplify_sentence(t.get("text", ""))
+        if text:
+            steps.append({"action": t.get("action", ""), "text": text,
+                          "avoid": t.get("polarity") == "negative" or t.get("action") == "avoid"})
+
+    counts = []
+    if has or past:
+        counts.append(f"{len(has) + len(past)} health problem{'s' if len(has) + len(past) != 1 else ''}")
+    if medicines:
+        counts.append(f"{len(medicines)} medicine{'s' if len(medicines) != 1 else ''}")
+    if allergies:
+        counts.append(f"{len(allergies)} allerg{'ies' if len(allergies) != 1 else 'y'}")
+    headline = ("This note mentions " + _join(counts) + ".") if counts else \
+        "We could not find health problems or medicines in this note."
+
+    urgent = sorted({i["name"] for i in has + feeling
+                     if i["medical_term"] in ("Chest pain", "Anaphylaxis", "Sepsis", "Stroke", "Myocardial infarction")})
+    return {
+        "headline": headline,
+        "urgent_terms": urgent,
+        "health_problems": has,
+        "past_problems": past,
+        "possible_problems": maybe,
+        "symptoms": feeling,
+        "ruled_out": ruled_out,
+        "family_history": family,
+        "medicines": medicines,
+        "allergies": allergies,
+        "no_known_allergies": no_known and not allergies,
+        "next_steps": steps,
+        "glossary": _glossary(note_text),
+        "disclaimer": "This is an automatic explanation to help you read your note. It can miss or misread "
+                      "things. It is not medical advice - always check with your doctor or pharmacist.",
+    }
