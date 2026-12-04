@@ -19,7 +19,7 @@ abbreviations, typos, run-on sentences, CRLF/control characters.
 ## Quick start
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest                                   # 97 tests
+python -m pytest                                   # 109 tests
 python -m clinical_nlp analyze samples/note_discharge.txt --summary
 python -m clinical_nlp analyze - < notes.txt       # stdin: NDJSON or blank-line separated notes
 
@@ -50,9 +50,12 @@ Clinote is built for **patients and families**, not just clinicians:
     handwritten or printed. Enabled when `ANTHROPIC_API_KEY` is set on the server. The photo is sent
     to Anthropic only to read the words; the model does *not* interpret anything medically.
   * **Basic reader** - Tesseract.js runs in the browser for printed/typed notes; the photo never
-    leaves the device. Always available.
+    leaves the device. Always available, but it **cannot read handwriting**.
 
   The text that was read is shown so the user can fix mistakes, then it is explained automatically.
+  If the basic reader is unsure (mean word confidence below 65%, typical for handwriting or a blurry
+  photo), Clinote does **not** explain the text: it shows a warning and asks the user to correct it
+  or use the handwriting reader.
 * **Type or paste**, open a `.txt` file, or click a sample note.
 * **Simple explanation (first tab):** a plain-language summary built by `clinical_nlp/plain.py` from a
   fixed, reviewed dictionary (never generated, so nothing is invented): health problems in everyday
@@ -63,9 +66,15 @@ Clinote is built for **patients and families**, not just clinicians:
   emergency banner when the note mentions chest pain, stroke, anaphylaxis, sepsis or heart attack.
 * **For doctors:** annotated note with highlighted entities, coded summary (SNOMED CT / ICD-10-CM /
   RxNorm), medication table, allergies & plan, relations and the raw JSON.
+* **Languages: English, हिन्दी (Hindi), ಕನ್ನಡ (Kannada).** Pick one in the header; the page and the
+  simple explanation switch language, and Read aloud uses a Hindi / Kannada voice when the device has
+  one. Medicine names stay as printed on the strip, and the doctor's own instructions are shown as
+  written (in English). Translations are fixed text in `clinical_nlp/plain_i18n.py` and
+  `clinical_nlp/ui_i18n.py`; they should be reviewed by native-speaking clinicians before real use.
 * Light and dark themes; works on phones.
 
-`POST /v1/analyze` now also returns this explanation under `"plain"` (send `"plain": false` to skip it).
+`POST /v1/analyze` now also returns this explanation under `"plain"` (send `"plain": false` to skip it,
+and `"lang": "hi"` or `"kn"` for Hindi or Kannada; default `"en"`).
 "Could not reach the API" usually means the server is not running, e.g. Flask is missing from the
 Python you started it with.
 

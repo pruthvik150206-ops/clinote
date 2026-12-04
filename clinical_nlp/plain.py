@@ -10,6 +10,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from . import plain_i18n as i18n
+
+LANGS = i18n.LANGS
+
 # preferred concept name -> (everyday name, one-line explanation)
 CONDITIONS: dict[str, tuple[str, str]] = {
     "Hypertension": ("High blood pressure", "Blood pushes too hard against the walls of the blood vessels. Over time this strains the heart, kidneys and brain."),
@@ -41,6 +45,9 @@ CONDITIONS: dict[str, tuple[str, str]] = {
     "Bronchitis": ("Bronchitis (chest infection)", "The main airways of the lungs are swollen, causing a cough with mucus."),
     "Upper respiratory tract infection": ("Common cold / throat infection", "An infection of the nose, sinuses or throat, usually caused by a virus."),
     "Pharyngitis": ("Sore throat infection", "The back of the throat is swollen and painful, from a virus or bacteria (for example strep throat)."),
+    "Neutropenia": ("Low white blood cells (neutropenia)", "Too few neutrophils, the white blood cells that fight infection, so infections can be more likely."),
+    "Ectopic pregnancy": ("Pregnancy outside the womb (ectopic pregnancy)", "A pregnancy that grows outside the womb, usually in a tube. It needs urgent medical care."),
+    "Fracture": ("Broken bone (fracture)", "A crack or break in a bone."),
 }
 
 SYMPTOMS: dict[str, tuple[str, str]] = {
@@ -70,6 +77,15 @@ SYMPTOMS: dict[str, tuple[str, str]] = {
     "Back pain": ("Back pain", ""),
     "Wheezing": ("Wheezing", "A whistling sound when breathing, from narrowed airways."),
     "Joint pain": ("Joint pain", ""),
+    "Laceration": ("Cut in the skin (laceration)", "A cut or tear in the skin."),
+    "Epistaxis": ("Nosebleed", "Bleeding from the nose."),
+    "Loss of consciousness": ("Passing out (loss of consciousness)", "Not being awake or aware for a while, for example after a fall or a blow to the head."),
+    "Syncope": ("Fainting", "Briefly passing out because not enough blood reached the brain."),
+    "Fall": ("A fall", "The patient fell."),
+    "Contusion": ("Bruise", "Bleeding under the skin after a knock, which turns it blue or purple."),
+    "Tenderness": ("Tenderness (hurts when pressed)", "The area hurts when the doctor presses on it."),
+    "Scar": ("Scar", "A mark left on the skin after a wound or operation has healed."),
+    "Deformity": ("Change in shape (deformity)", "A part of the body has an unusual shape."),
 }
 
 # preferred medicine name -> (also known as, what it is for)
@@ -157,24 +173,73 @@ ABBREVIATIONS: dict[str, str] = {
     "bp": "blood pressure", "hr": "heart rate", "temp": "temperature", "pmh": "past medical history",
     "hpi": "story of the current illness", "nsaids": "anti-inflammatory pain killers",
     "nsaid": "anti-inflammatory pain killer", "x": "for (a length of time)",
+    "px": "physical examination", "lac": "cut (laceration)",
+    "superfic": "superficial (only on the surface, not deep)", "consc": "consciousness",
+    "fx": "fracture (broken bone)", "abd": "abdomen (belly)", "b/l": "both sides",
 }
+
+# medical words (not shorthand) that patients often do not know -> everyday meaning
+MEDICAL_WORDS: dict[str, str] = {
+    "palpate": "feel with the hands", "palpable": "can be felt with the hands",
+    "subcutaneous": "under the skin", "subcutaneously": "under the skin",
+    "submental": "under the chin", "sub-mental": "under the chin",
+    "nasal dorsum": "the bridge of the nose", "superficial": "only on the surface, not deep",
+    "bilateral": "on both sides", "acute": "started recently / sudden", "chronic": "long-lasting",
+    "benign": "not cancer, not dangerous", "malignant": "cancer", "lesion": "an area of damaged or unusual tissue",
+    "afebrile": "no fever", "abrasion": "a scrape or graze on the skin", "sutures": "stitches",
+    "biopsy": "taking a small piece of tissue to test it", "unremarkable": "normal, nothing worrying",
+    "cartilage": "firm, flexible tissue (like in the nose and ears)", "implant": "something placed inside the body",
+    "prognosis": "how the illness is expected to go",
+}
+_WORDS_RE = re.compile(r"(?<![A-Za-z-])(" + "|".join(sorted((re.escape(w) for w in MEDICAL_WORDS), key=len, reverse=True))
+                       + r")(?![A-Za-z-])", re.I)
 _ABBR_RE = re.compile(
     r"(?<![A-Za-z/])(" + "|".join(sorted((re.escape(a) for a in ABBREVIATIONS), key=len, reverse=True)) + r")(?![A-Za-z/])",
     re.I)
 _AMBIGUOUS = {"x", "od", "hr", "temp", "stat", "tab", "cap", "dm", "af", "hs", "sos", "mi", "cp", "ml", "mg"}
 
 ASK = "Ask your doctor or pharmacist what this means for you."
+URGENT = ("Chest pain", "Anaphylaxis", "Sepsis", "Stroke", "Myocardial infarction", "Ectopic pregnancy",
+          "Loss of consciousness")
+_EVERY_N_HOURS = re.compile(r"every (\d+) hours")
 
 
-def _cond(term: str) -> tuple[str, str]:
+def _t(lang: str, key: str) -> Any:
+    return i18n.TEXT.get(lang, {}).get(key) or i18n.TEXT["en"][key]
+
+
+def _cond(term: str, lang: str = "en") -> tuple[str, str]:
+    if lang != "en":
+        hit = i18n.CONDITIONS.get(lang, {}).get(term) or i18n.SYMPTOMS.get(lang, {}).get(term)
+        if hit:
+            return hit
     return CONDITIONS.get(term) or SYMPTOMS.get(term) or (term, "")
 
 
-def _join(items: list[str]) -> str:
-    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+def _purpose(term: str, lang: str) -> str:
+    return (i18n.MEDICINE_PURPOSE.get(lang, {}).get(term) if lang != "en" else None) or MEDICINES.get(term, ("", ""))[1]
 
 
-def _glossary(text: str) -> list[dict[str, str]]:
+def _freq(freq: str, lang: str) -> str:
+    if lang == "en":
+        return FREQUENCY.get(freq, freq)
+    table = i18n.FREQUENCY.get(lang, {})
+    m = _EVERY_N_HOURS.fullmatch(freq)
+    if m and "every {n} hours" in table:
+        return table["every {n} hours"].format(n=m.group(1))
+    return table.get(freq, freq)
+
+
+def _join(items: list[str], lang: str = "en") -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + f" {_t(lang, 'and')} " + items[-1]
+
+
+def _count(n: int, key: str, lang: str) -> str:
+    one, many = _t(lang, key)
+    return f"{n} {one if n == 1 else many}"
+
+
+def _glossary(text: str, lang: str = "en") -> list[dict[str, str]]:
     seen: dict[str, dict[str, str]] = {}
     for m in _ABBR_RE.finditer(text):
         raw = m.group(1)
@@ -184,7 +249,15 @@ def _glossary(text: str) -> list[dict[str, str]]:
             continue
         if key in ("x",) or key in seen:
             continue
-        seen[key] = {"short": raw, "means": ABBREVIATIONS[key]}
+        means = i18n.GLOSSARY.get(lang, {}).get(key) if lang != "en" else None
+        seen[key] = {"short": raw, "means": means or ABBREVIATIONS[key]}
+    for m in _WORDS_RE.finditer(text):
+        raw = m.group(1)
+        key = raw.lower()
+        if key in seen or (key.endswith("ly") and key[:-2] in seen) or (key == "sub-mental" and "submental" in seen):
+            continue
+        means = i18n.WORDS.get(lang, {}).get(key) if lang != "en" else None
+        seen[key] = {"short": raw, "means": means or MEDICAL_WORDS[key]}
     return list(seen.values())
 
 
@@ -202,8 +275,14 @@ def _simplify_sentence(text: str) -> str:
     return out[:1].upper() + out[1:]
 
 
-def explain(result: dict[str, Any], note_text: str = "") -> dict[str, Any]:
-    """Turn an analyze_note() result into patient-friendly sections."""
+def explain(result: dict[str, Any], note_text: str = "", lang: str = "en") -> dict[str, Any]:
+    """Turn an analyze_note() result into patient-friendly sections.
+
+    ``lang`` is "en", "hi" (Hindi) or "kn" (Kannada). Medicine names and the doctor's own
+    instructions (next_steps) stay as written in the note; everything else is translated.
+    """
+    lang = lang if lang in LANGS else "en"
+    ask = _t(lang, "ask")
     ents = result.get("entities", {})
     summary = result.get("summary", {})
     rels = result.get("relations", [])
@@ -216,8 +295,8 @@ def explain(result: dict[str, Any], note_text: str = "") -> dict[str, Any]:
     has, maybe, past, ruled_out, family, feeling = [], [], [], [], [], []
     for kind in ("conditions", "symptoms"):
         for c in summary.get(kind, []):
-            name, why = _cond(c["term"])
-            item = {"name": name, "medical_term": c["term"], "explanation": why or ("" if kind == "symptoms" else ASK)}
+            name, why = _cond(c["term"], lang)
+            item = {"name": name, "medical_term": c["term"], "explanation": why or ("" if kind == "symptoms" else ask)}
             if c.get("experiencer") == "family":
                 family.append(item)
             elif c.get("assertion") == "absent":
@@ -242,26 +321,28 @@ def explain(result: dict[str, Any], note_text: str = "") -> dict[str, Any]:
     for m in summary.get("medications", []):
         if m.get("assertion") == "absent" or m.get("status") == "not_taking":
             continue
-        aka, purpose = MEDICINES.get(m["term"], ("", ""))
+        aka = MEDICINES.get(m["term"], ("", ""))[0]
         how = []
         if m.get("dose"):
-            how.append(f"Dose: {m['dose']}")
+            how.append(f"{_t(lang, 'dose')}: {m['dose']}")
         if m.get("frequency"):
-            how.append(FREQUENCY.get(m["frequency"], m["frequency"]))
+            how.append(_freq(m["frequency"], lang))
         if m["term"].lower() in prn_names:
-            how.append("only when needed")
+            how.append(_t(lang, "only_when_needed"))
         for_what = treats.get(m["term"].lower(), [])
         surface = written.get(m["term"].lower(), "")
         # show the name the way it is written on the paper (e.g. "Paracetamol"), plus the standard name
         shown = surface[:1].upper() + surface[1:] if surface and surface.lower() != m["term"].lower() else m["term"]
         aka_list = [a for a in (x.strip() for x in aka.split(",")) if a and a.lower() != shown.lower()]
+        status = m.get("status", "")
         medicines.append({
             "name": shown, "medical_name": m["term"] if shown != m["term"] else "",
             "also_known_as": ", ".join(aka_list),
-            "what_it_is_for": purpose or ASK,
-            "for_condition": _join([_cond(t.title())[0] if t.title() in CONDITIONS else t for t in for_what]) if for_what else "",
-            "how_to_take": ", ".join(how) if how else "Follow the dose on the label or as your doctor said.",
-            "status": MED_STATUS.get(m.get("status", ""), ""),
+            "what_it_is_for": _purpose(m["term"], lang) or ask,
+            "for_condition": _join([_cond(t.title(), lang)[0] if t.title() in CONDITIONS else t for t in for_what], lang)
+            if for_what else "",
+            "how_to_take": ", ".join(how) if how else _t(lang, "follow_label"),
+            "status": (i18n.MED_STATUS.get(lang, {}).get(status) if lang != "en" else None) or MED_STATUS.get(status, ""),
         })
 
     allergies, no_known = [], False
@@ -273,11 +354,18 @@ def explain(result: dict[str, Any], note_text: str = "") -> dict[str, Any]:
             continue
         sub = a.get("substance") or {}
         pref = (sub.get("concept") or {}).get("preferred") or sub.get("text", "")
-        name = ALLERGENS.get(pref) or (pref if pref not in MEDICINES else f"{pref} ({MEDICINES[pref][1].rstrip('.').lower()})")
-        reactions = [(_cond(x.get("concept", {}).get("preferred", x.get("text", "")))[0] if x.get("concept") else x.get("text", ""))
+        local = i18n.ALLERGENS.get(lang, {}).get(pref) if lang != "en" else None
+        if local or pref in ALLERGENS:
+            name = local or ALLERGENS[pref]
+        elif pref in MEDICINES:
+            purpose = _purpose(pref, lang).rstrip(".।")
+            name = f"{pref} ({purpose.lower() if lang == 'en' else purpose})"
+        else:
+            name = pref
+        reactions = [(_cond(x.get("concept", {}).get("preferred", x.get("text", "")), lang)[0] if x.get("concept") else x.get("text", ""))
                      for x in a.get("reactions", [])]
-        allergies.append({"avoid": name, "reaction": _join(reactions) if reactions else "",
-                          "note": "Tell every doctor, nurse and pharmacist about this allergy."})
+        allergies.append({"avoid": name, "reaction": _join(reactions, lang) if reactions else "",
+                          "note": _t(lang, "allergy_note")})
 
     steps = []
     for t in ents.get("treatments", []):
@@ -288,17 +376,16 @@ def explain(result: dict[str, Any], note_text: str = "") -> dict[str, Any]:
 
     counts = []
     if has or past:
-        counts.append(f"{len(has) + len(past)} health problem{'s' if len(has) + len(past) != 1 else ''}")
+        counts.append(_count(len(has) + len(past), "problem", lang))
     if medicines:
-        counts.append(f"{len(medicines)} medicine{'s' if len(medicines) != 1 else ''}")
+        counts.append(_count(len(medicines), "medicine", lang))
     if allergies:
-        counts.append(f"{len(allergies)} allerg{'ies' if len(allergies) != 1 else 'y'}")
-    headline = ("This note mentions " + _join(counts) + ".") if counts else \
-        "We could not find health problems or medicines in this note."
+        counts.append(_count(len(allergies), "allergy", lang))
+    headline = _t(lang, "headline").format(items=_join(counts, lang)) if counts else _t(lang, "headline_none")
 
-    urgent = sorted({i["name"] for i in has + feeling
-                     if i["medical_term"] in ("Chest pain", "Anaphylaxis", "Sepsis", "Stroke", "Myocardial infarction")})
+    urgent = sorted({i["name"] for i in has + feeling if i["medical_term"] in URGENT})
     return {
+        "lang": lang,
         "headline": headline,
         "urgent_terms": urgent,
         "health_problems": has,
@@ -311,7 +398,6 @@ def explain(result: dict[str, Any], note_text: str = "") -> dict[str, Any]:
         "allergies": allergies,
         "no_known_allergies": no_known and not allergies,
         "next_steps": steps,
-        "glossary": _glossary(note_text),
-        "disclaimer": "This is an automatic explanation to help you read your note. It can miss or misread "
-                      "things. It is not medical advice - always check with your doctor or pharmacist.",
+        "glossary": _glossary(note_text, lang),
+        "disclaimer": _t(lang, "disclaimer"),
     }

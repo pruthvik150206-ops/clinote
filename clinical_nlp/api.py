@@ -126,6 +126,7 @@ def create_app(store: NoteStore | None = None, terminology: Terminology | None =
                         "auth": {"analyze": "public" if (public or not key) else "key",
                                  "notes": "key" if key else "open"},
                         "public_max_chars": public_max_chars if (public and key) else None,
+                        "languages": list(plain.LANGS),
                         "ocr": {"server": ocr.available(), "model": ocr.MODEL if ocr.available() else None}})
 
     @app.post("/v1/analyze")
@@ -139,13 +140,16 @@ def create_app(store: NoteStore | None = None, terminology: Terminology | None =
             if anonymous and len(text) > public_max_chars:
                 return error(413, f"public demo accepts up to {public_max_chars} characters per note")
             note_id = str(body.get("id", "adhoc"))[:128]
+            lang = body.get("lang", "en")
+            if lang not in plain.LANGS:
+                raise ValueError("'lang' must be one of: " + ", ".join(plain.LANGS))
             result = analyze_note(text, term, cfg, note_id=note_id)
         except ValueError as exc:
             return error(400, str(exc))
         if body.get("store") is True and not anonymous:   # anonymous public calls are never stored
             db.save(note_id, "api", text, result)
         if body.get("plain", True) is not False:
-            result = {**result, "plain": plain.explain(result, text)}
+            result = {**result, "plain": plain.explain(result, text, lang)}
         return jsonify(result)
 
     @app.post("/v1/ocr")

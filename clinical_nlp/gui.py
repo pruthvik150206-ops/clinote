@@ -6,6 +6,17 @@ for photos when the server has the handwriting reader) and renders the result, w
 for the in-browser "basic reader". GET /health tells the page what the server supports.
 """
 
+import json
+
+from .ui_i18n import LANG_NAMES, SPEECH_LANG, UI
+
+
+def _js(obj: object) -> str:
+    # safe inside <script>: no "</" sequences, no raw U+2028/9
+    return (json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
+            .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
+
+
 PAGE = r"""<!doctype html>
 <html lang="en">
 <head>
@@ -77,6 +88,10 @@ input#key{flex:1;min-width:180px;padding:8px 10px;border:1px solid var(--line);b
 .btn:disabled{opacity:.55;cursor:not-allowed}
 .kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;color:var(--muted)}
 .note{margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--soft);font-size:12.5px;color:var(--muted)}
+.langsel select{font:inherit;font-size:14px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.alert.warn{border-color:var(--warn);color:var(--ink);background:var(--sym-bg);margin:12px 0 0}
+.asw{margin:0 0 6px;font-size:.9em;color:var(--muted)}
 .alert{padding:10px 12px;border-radius:8px;border:1px solid var(--bad);color:var(--bad);background:var(--cond-bg);margin-bottom:12px}
 .empty{padding:48px 20px;text-align:center;color:var(--muted)}
 .empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
@@ -176,8 +191,10 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
 <header class="top">
   <div class="wrap">
     <div class="brand"><div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z"/></svg></div>Clinote</div>
-    <div class="tag">Understand your clinical notes in plain words</div>
+    <div class="tag" data-i18n="tag">Understand your clinical notes in plain words</div>
     <div class="spacer"></div>
+    <label class="langsel"><span class="sr" data-i18n="lang_label">Language</span><select id="lang">
+      <option value="en">English</option><option value="hi" lang="hi">हिन्दी</option><option value="kn" lang="kn">ಕನ್ನಡ</option></select></label>
     <span class="pill" id="health"><span class="dot" id="hdot"></span><span id="htext">Checking API…</span></span>
     <button class="iconbtn" id="theme" type="button" aria-label="Toggle colour theme" title="Toggle colour theme">◐</button>
   </div>
@@ -185,46 +202,47 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
 
 <main class="wrap">
   <section class="panel input-panel" aria-labelledby="in-h">
-    <div class="hd"><h2 id="in-h">Your clinical note</h2><span class="spacer"></span><span class="small muted" id="chars"></span></div>
+    <div class="hd"><h2 id="in-h" data-i18n="in_h">Your clinical note</h2><span class="spacer"></span><span class="small muted" id="chars"></span></div>
     <div class="bd">
       <div class="modes" role="tablist" aria-label="How to add your note">
-        <button class="mode" role="tab" type="button" data-mode="photo" aria-selected="true">📷 Photo of note</button>
-        <button class="mode" role="tab" type="button" data-mode="type" aria-selected="false">⌨️ Type or paste</button>
+        <button class="mode" role="tab" type="button" data-mode="photo" aria-selected="true" data-i18n="mode_photo">📷 Photo of note</button>
+        <button class="mode" role="tab" type="button" data-mode="type" aria-selected="false" data-i18n="mode_type">⌨️ Type or paste</button>
       </div>
 
       <div id="photo-pane">
         <div class="drop" id="drop">
           <div id="drop-empty">
             <div class="big-ico" aria-hidden="true">📄</div>
-            <b>Take a photo of your note or prescription</b>
-            <div class="small muted">Lay the paper flat, in good light, and fill the frame.</div>
+            <b data-i18n="drop_title">Take a photo of your note or prescription</b>
+            <div class="small muted" data-i18n="drop_tip">Lay the paper flat, in good light, and fill the frame.</div>
             <div class="row center">
-              <label class="btn primary" for="cam">📷 Take photo</label>
-              <label class="btn" for="gallery">🖼️ Choose image</label>
+              <label class="btn primary" for="cam" data-i18n="take">📷 Take photo</label>
+              <label class="btn" for="gallery" data-i18n="choose">🖼️ Choose image</label>
             </div>
-            <div class="small muted" style="margin-top:8px">or drag an image here · <button class="linkbtn" id="sampleimg" type="button">try a sample photo</button></div>
+            <div class="small muted" style="margin-top:8px"><span data-i18n="drag">or drag an image here ·</span> <button class="linkbtn" id="sampleimg" type="button" data-i18n="sample_photo">try a sample photo</button></div>
           </div>
           <div id="drop-full" hidden>
             <img id="preview" alt="Your photo of the clinical note">
-            <button class="btn" id="removeimg" type="button" style="font-weight:500">Use a different photo</button>
+            <button class="btn" id="removeimg" type="button" style="font-weight:500" data-i18n="change_photo">Use a different photo</button>
           </div>
         </div>
         <input id="cam" type="file" accept="image/*" capture="environment" hidden>
         <input id="gallery" type="file" accept="image/*" hidden>
         <fieldset class="reader">
-          <legend class="small muted">How should we read the photo?</legend>
-          <label id="lbl-server"><input type="radio" name="reader" value="server" id="r-server"> <b>Handwriting reader</b>
+          <legend class="small muted" data-i18n="reader_q">How should we read the photo?</legend>
+          <label id="lbl-server"><input type="radio" name="reader" value="server" id="r-server"> <b data-i18n="r_server">Handwriting reader</b>
             <span class="small muted" id="server-desc">— best for handwritten notes; the photo is sent to Claude (Anthropic) only to read the words</span></label>
-          <label><input type="radio" name="reader" value="local" id="r-local"> <b>Basic reader</b>
-            <span class="small muted">— for printed or typed notes; the photo never leaves your device</span></label>
+          <label><input type="radio" name="reader" value="local" id="r-local"> <b data-i18n="r_local">Basic reader</b>
+            <span class="small muted" data-i18n="local_desc">— for printed or typed notes only (it cannot read handwriting); the photo never leaves your device</span></label>
         </fieldset>
-        <button class="btn primary wide" id="readbtn" type="button" disabled>Read &amp; explain my note</button>
+        <button class="btn primary wide" id="readbtn" type="button" disabled data-i18n="readbtn">Read &amp; explain my note</button>
         <div id="progress" class="progress" hidden role="status"><div class="bar"><i id="pbar"></i></div><span id="ptext" class="small muted"></span></div>
+        <div id="readwarn" class="alert warn" role="alert" hidden></div>
       </div>
 
       <div id="type-pane" hidden>
         <div class="samples" role="group" aria-label="Load a sample note">
-          <span class="small muted" style="align-self:center">Samples:</span>
+          <span class="small muted" style="align-self:center" data-i18n="samples">Samples:</span>
           <button class="chip" type="button" data-sample="discharge">Discharge summary</button>
           <button class="chip" type="button" data-sample="messy">Messy ER note</button>
           <button class="chip" type="button" data-sample="afib">AFib / warfarin</button>
@@ -235,7 +253,7 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
 
       <div id="textwrap">
         <label for="text" class="lbl" id="textlbl">Note text</label>
-        <textarea id="text" spellcheck="false" placeholder="Paste or type a clinical note, load a sample, or open a .txt file…"></textarea>
+        <textarea id="text" spellcheck="false" data-i18n-ph="placeholder" placeholder="Paste or type a clinical note, load a sample, or open a .txt file…"></textarea>
         <div class="row" id="keyrow" hidden>
           <label for="key" class="small muted">API key</label>
           <input id="key" type="password" autocomplete="off" placeholder="Required by this server">
@@ -244,23 +262,23 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
           <button class="btn primary" id="go" type="button">Explain</button>
           <span class="small muted kbdhint"><span class="kbd">⌘/Ctrl</span> + <span class="kbd">Enter</span></span>
           <span class="spacer"></span>
-          <label class="btn" for="file" style="font-weight:500" id="txtbtn">Open .txt</label>
+          <label class="btn" for="file" style="font-weight:500" id="txtbtn" data-i18n="open_txt">Open .txt</label>
           <input id="file" type="file" accept=".txt,text/plain" hidden>
-          <button class="btn" id="clear" type="button" style="font-weight:500">Clear</button>
+          <button class="btn" id="clear" type="button" style="font-weight:500" data-i18n="clear">Clear</button>
         </div>
       </div>
-      <div class="note">Demo only — please do not use real patient information. Clinote is not a medical device; always check with your doctor.</div>
+      <div class="note" data-i18n="demo">Demo only — please do not use real patient information. Clinote is not a medical device; always check with your doctor.</div>
     </div>
   </section>
 
   <section class="panel" aria-labelledby="out-h" aria-live="polite">
-    <div class="hd"><h2 id="out-h">Results</h2><span class="spacer"></span><span class="small muted" id="meta"></span></div>
+    <div class="hd"><h2 id="out-h" data-i18n="out_h">Results</h2><span class="spacer"></span><span class="small muted" id="meta"></span></div>
     <div class="bd" id="out">
-      <div class="empty"><b>Your explanation will appear here</b>Take or choose a photo of a clinical note, or type it in.</div>
+      <div class="empty"><b data-i18n="empty_t">Your explanation will appear here</b><span data-i18n="empty_s">Take or choose a photo of a clinical note, or type it in.</span></div>
     </div>
   </section>
 </main>
-<footer>Clinote · explanations come from a fixed, reviewed medical dictionary, not from AI · SNOMED CT / ICD-10-CM / RxNorm codes are illustrative and must be verified against licensed terminology before clinical use.</footer>
+<footer data-i18n="footer">Clinote · explanations come from a fixed, reviewed medical dictionary, not from AI · SNOMED CT / ICD-10-CM / RxNorm codes are illustrative and must be verified against licensed terminology before clinical use.</footer>
 
 <script>
 (function () {
@@ -276,6 +294,15 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
   var text = $("text"), go = $("go"), out = $("out"), keyInput = $("key");
   var needKey = false, maxChars = null, last = null, activeTab = "plain", serverOcr = false, photo = null, mode = "photo";
   var bigText = store("clinote-big") === "1";
+  var UI = /*UI_JSON*/, LANG_NAMES = /*LANG_NAMES_JSON*/, SPEECH_LANG = /*SPEECH_JSON*/;
+  var lang = store("clinote-lang");
+  if (!UI[lang]) lang = /^kn/i.test(navigator.language || "") ? "kn" : /^hi/i.test(navigator.language || "") ? "hi" : "en";
+  function T(k, vars) {
+    var s = UI[lang] && UI[lang][k] != null ? UI[lang][k] : UI.en[k];
+    if (s == null) s = k;
+    if (vars) Object.keys(vars).forEach(function (v) { s = s.split("{" + v + "}").join(vars[v]); });
+    return s;
+  }
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -295,6 +322,23 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
     store("clinote-theme", next);
   });
 
+  // ---------- language ----------
+  function applyLang() {
+    document.documentElement.lang = lang;
+    $("lang").value = lang;
+    document.querySelectorAll("[data-i18n]").forEach(function (el) { el.innerHTML = T(el.getAttribute("data-i18n")); });
+    document.querySelectorAll("[data-i18n-ph]").forEach(function (el) { el.placeholder = T(el.getAttribute("data-i18n-ph")); });
+    if (!go.disabled) go.textContent = T("explain");
+    setMode(mode); setReader(); updateChars();
+  }
+  $("lang").addEventListener("change", function () {
+    lang = UI[this.value] ? this.value : "en";
+    store("clinote-lang", lang);
+    applyLang();
+    $("readwarn").hidden = true;
+    if (last && last.note) { text.value = last.note; updateChars(); analyze(); }
+  });
+
   // ---------- health ----------
   function setHealth(ok, msg) { $("hdot").className = "dot " + (ok ? "ok" : "bad"); $("htext").textContent = msg; }
   fetch("/health", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (h) {
@@ -302,7 +346,7 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
     maxChars = h.public_max_chars || null;
     $("keyrow").hidden = !needKey;
     serverOcr = !!(h.ocr && h.ocr.server);
-    setReader();
+    setReader(true);
     setHealth(true, "API online · v" + h.engine_version + " · " + h.concepts + " concepts");
     updateChars();
   }).catch(function () { setHealth(false, "API unreachable"); });
@@ -310,7 +354,7 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
   // ---------- input ----------
   function updateChars() {
     var n = text.value.length;
-    $("chars").textContent = n.toLocaleString() + (maxChars ? " / " + maxChars.toLocaleString() : "") + " characters";
+    $("chars").textContent = n.toLocaleString() + (maxChars ? " / " + maxChars.toLocaleString() : "") + " " + T("chars");
     $("chars").style.color = maxChars && n > maxChars ? "var(--bad)" : "";
   }
   text.addEventListener("input", updateChars);
@@ -334,20 +378,19 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
     $("photo-pane").hidden = m !== "photo";
     $("type-pane").hidden = m !== "type";
     $("textwrap").hidden = m === "photo" && !text.value;
-    $("textlbl").innerHTML = m === "photo" ? 'Text we read from your photo <span class="small muted">— check it, fix any mistakes, then press Explain</span>' : "Note text";
+    $("textlbl").innerHTML = m === "photo" ? T("text_photo") : esc(T("text_type"));
     $("txtbtn").hidden = m === "photo";
     store("clinote-mode", m);
   }
   document.querySelectorAll("[data-mode]").forEach(function (b) { b.addEventListener("click", function () { setMode(b.getAttribute("data-mode")); }); });
 
   // ---------- photo ----------
-  function setReader() {
+  function setReader(reset) {
     var srv = $("r-server");
     srv.disabled = !serverOcr;
     $("lbl-server").className = serverOcr ? "" : "off";
-    $("server-desc").textContent = serverOcr ? "— best for handwritten notes; the photo is sent to Claude (Anthropic) only to read the words"
-                                             : "— not switched on for this website yet";
-    (serverOcr ? srv : $("r-local")).checked = true;
+    $("server-desc").textContent = serverOcr ? T("srv_on") : T("srv_off");
+    if (reset || (srv.checked && !serverOcr) || (!srv.checked && !$("r-local").checked)) (serverOcr ? srv : $("r-local")).checked = true;
   }
   function setProgress(pct, msg, busy) {
     var pr = $("progress"); pr.hidden = pct == null; pr.className = "progress" + (busy ? " busy" : "");
@@ -357,18 +400,18 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
     photo = { canvas: canvas, dataUrl: canvas.toDataURL("image/jpeg", 0.85) };
     $("preview").src = photo.dataUrl;
     $("drop-empty").hidden = true; $("drop-full").hidden = false; $("readbtn").disabled = false;
-    setProgress(null);
+    setProgress(null); $("readwarn").hidden = true;
   }
   function loadPhoto(file) {
     if (!file) return;
-    if (!/^image\//.test(file.type)) { showError("Please choose an image file (JPEG or PNG)."); return; }
+    if (!/^image\//.test(file.type)) { showError(T("choose_image")); return; }
     var draw = function (src, w, h) {
       var scale = Math.min(1, 2000 / Math.max(w, h));
       var c = document.createElement("canvas"); c.width = Math.round(w * scale); c.height = Math.round(h * scale);
       var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height);
       useCanvas(c);
     };
-    var fail = function () { showError("This image could not be opened. Try a JPEG or PNG photo."); };
+    var fail = function () { showError(T("open_fail")); };
     if (window.createImageBitmap) {
       createImageBitmap(file, { imageOrientation: "from-image" }).then(function (b) { draw(b, b.width, b.height); }, function () {
         var img = new Image(); img.onload = function () { draw(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(img.src); };
@@ -386,7 +429,7 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
   ["dragleave", "drop"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); }); });
   drop.addEventListener("drop", function (e) { loadPhoto(e.dataTransfer.files && e.dataTransfer.files[0]); });
   $("removeimg").addEventListener("click", function () {
-    photo = null; $("drop-empty").hidden = false; $("drop-full").hidden = true; $("readbtn").disabled = true; setProgress(null);
+    photo = null; $("drop-empty").hidden = false; $("drop-full").hidden = true; $("readbtn").disabled = true; setProgress(null); $("readwarn").hidden = true;
   });
   $("sampleimg").addEventListener("click", function () {
     var lines = ["CITY CLINIC - OUTPATIENT NOTE", "", "Pt: 45 y/o male. c/o fever and cough x 3 days,",
@@ -406,55 +449,68 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
     tessLoading = new Promise(function (ok, bad) {
       var sc = document.createElement("script");
       sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
-      sc.onload = ok; sc.onerror = function () { tessLoading = null; bad(new Error("Could not load the basic reader. Check your internet connection.")); };
+      sc.onload = ok; sc.onerror = function () { tessLoading = null; bad(new Error(T("reader_fail"))); };
       document.head.appendChild(sc);
     });
     return tessLoading;
   }
   function readLocal() {
-    setProgress(3, "Loading the basic reader (first time only)…");
+    setProgress(3, T("loading_reader"));
     return loadTesseract().then(function () {
       return Tesseract.recognize(photo.canvas, "eng", { logger: function (m) {
-        if (m.status === "recognizing text") setProgress(Math.max(10, Math.round(m.progress * 100)), "Reading the words… " + Math.round(m.progress * 100) + "%");
-        else if (m.status) setProgress(8, "Preparing the reader…");
+        if (m.status === "recognizing text") setProgress(Math.max(10, Math.round(m.progress * 100)), T("reading_words", { n: Math.round(m.progress * 100) }));
+        else if (m.status) setProgress(8, T("preparing"));
       } });
-    }).then(function (r) { return (r && r.data && r.data.text || "").replace(/[ \t]+\n/g, "\n").trim(); });
+    }).then(function (r) {
+      var d = (r && r.data) || {};
+      // Tesseract only reads print; on handwriting its mean word confidence is low and the text is mostly wrong
+      return { text: (d.text || "").replace(/[ \t]+\n/g, "\n").trim(), conf: typeof d.confidence === "number" ? d.confidence : null };
+    });
   }
   function readServer() {
-    setProgress(30, "Reading the handwriting… this can take up to 30 seconds", true);
+    setProgress(30, T("reading_hw"), true);
     var headers = { "Content-Type": "application/json" };
     if (keyInput.value) headers["X-API-Key"] = keyInput.value;
     return fetch("/v1/ocr", { method: "POST", headers: headers, body: JSON.stringify({ image: photo.dataUrl }) })
       .then(function (r) {
         return r.json().catch(function () { return { error: "HTTP " + r.status }; })
-          .then(function (d) { if (!r.ok) throw new Error(d.error || ("HTTP " + r.status)); return d.text || ""; });
+          .then(function (d) { if (!r.ok) throw new Error(d.error || ("HTTP " + r.status)); return { text: d.text || "", conf: null }; });
       });
   }
   $("readbtn").addEventListener("click", function () {
     if (!photo) return;
-    var btn = $("readbtn"); btn.disabled = true;
+    var btn = $("readbtn"); btn.disabled = true; $("readwarn").hidden = true;
     var useServer = $("r-server").checked && serverOcr;
-    (useServer ? readServer() : readLocal()).then(function (t) {
-      if (!t || t.replace(/\W/g, "").length < 8) throw new Error("We could not find readable text in this photo. Try a sharper photo in good light" + (useServer ? "." : ", or the handwriting reader."));
+    (useServer ? readServer() : readLocal()).then(function (res) {
+      var t = res.text;
+      if (!t || t.replace(/\W/g, "").length < 8) throw new Error(T("no_text") + (useServer ? "" : (serverOcr ? T("low_conf_hw") : "")));
       text.value = t; updateChars(); $("textwrap").hidden = false;
-      setProgress(100, "Done — we read " + t.split(/\s+/).length + " words. Explaining…");
+      if (res.conf != null && res.conf < 65) {
+        // don't explain text we probably misread; ask the person to check it first
+        setProgress(null);
+        var w = $("readwarn"); w.textContent = T("low_conf", { n: Math.round(res.conf) }) + (serverOcr ? T("low_conf_hw") : T("low_conf_off"));
+        w.hidden = false; w.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      setProgress(100, T("done", { n: t.split(/\s+/).length }));
       analyze();
     }).catch(function (e) {
       setProgress(null);
-      showError((e.message === "Failed to fetch" ? "Could not reach the server." : e.message));
+      showError((e.message === "Failed to fetch" ? T("cant_reach") : e.message));
     }).then(function () { btn.disabled = false; });
   });
 
   // ---------- analyze ----------
   function analyze() {
     var note = text.value;
-    if (!note.trim()) { showError("Enter a clinical note first."); return; }
-    if (maxChars && note.length > maxChars) { showError("This demo accepts up to " + maxChars.toLocaleString() + " characters per note."); return; }
-    if (needKey && !keyInput.value) { showError("This server requires an API key."); keyInput.focus(); return; }
-    go.disabled = true; go.innerHTML = '<span class="spin"></span> Explaining';
+    if (!note.trim()) { showError(T("enter_note")); return; }
+    if (maxChars && note.length > maxChars) { showError(T("too_long", { n: maxChars.toLocaleString() })); return; }
+    if (needKey && !keyInput.value) { showError(T("need_key")); keyInput.focus(); return; }
+    $("readwarn").hidden = true;
+    go.disabled = true; go.innerHTML = '<span class="spin"></span> ' + esc(T("explaining"));
     var headers = { "Content-Type": "application/json" };
     if (keyInput.value) headers["X-API-Key"] = keyInput.value;
-    fetch("/v1/analyze", { method: "POST", headers: headers, body: JSON.stringify({ text: note }) })
+    fetch("/v1/analyze", { method: "POST", headers: headers, body: JSON.stringify({ text: note, lang: lang }) })
       .then(function (r) {
         return r.json().catch(function () { return { error: "HTTP " + r.status }; })
           .then(function (d) { if (!r.ok) throw new Error(d.error || ("HTTP " + r.status)); return d; });
@@ -463,8 +519,8 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
         last = { note: note, res: d }; activeTab = "plain"; render();
         if (window.innerWidth <= 980) out.closest("section").scrollIntoView({ behavior: "smooth", block: "start" });
       })
-      .catch(function (e) { showError(e.message === "Failed to fetch" ? "Could not reach the API. Is the server running?" : e.message); })
-      .then(function () { go.disabled = false; go.textContent = "Explain"; });
+      .catch(function (e) { showError(e.message === "Failed to fetch" ? T("cant_reach") : e.message); })
+      .then(function () { go.disabled = false; go.textContent = T("explain"); });
   }
   function showError(msg) {
     var prev = out.querySelector(".alert"); if (prev) prev.remove();
@@ -504,9 +560,9 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
       stat("cond", cond.length, "Conditions") + stat("sym", sym.length, "Symptoms") + stat("med", meds.length, "Medications") +
       stat("alg", alg.filter(function (a) { return a.type === "allergy"; }).length, "Allergies") + stat("plan", plan.length, "Plan items") + "</div>";
 
-    var tabs = [["plain", "Simple explanation"], ["sep", "For doctors:"], ["highlight", "Annotated"], ["summary", "Summary"], ["meds", "Medicines"], ["plan", "Allergies & plan"], ["rel", "Relations (" + rel.length + ")"], ["json", "JSON"]];
+    var tabs = [["plain", T("tab_plain")], ["sep", T("for_doctors")], ["highlight", "Annotated"], ["summary", "Summary"], ["meds", "Medicines"], ["plan", "Allergies & plan"], ["rel", "Relations (" + rel.length + ")"], ["json", "JSON"]];
     html += '<div class="tabs" role="tablist">' + tabs.map(function (t) {
-      if (t[0] === "sep") return '<span class="tabsep">' + t[1] + "</span>";
+      if (t[0] === "sep") return '<span class="tabsep">' + esc(t[1]) + "</span>";
       return '<button class="tab" role="tab" type="button" data-tab="' + t[0] + '" aria-selected="' + (t[0] === activeTab) + '">' + esc(t[1]) + "</button>";
     }).join("") + "</div>";
     html += '<div id="tabbody">' + tabBody(activeTab, r) + "</div>";
@@ -605,46 +661,45 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
     }).join("");
   }
   function plainView(p) {
-    if (!p) return '<div class="none">No explanation available.</div>';
+    if (!p) return '<div class="none">' + esc(T("no_expl")) + "</div>";
     var h = '<div class="pl' + (bigText ? " big" : "") + '">';
     h += '<div class="pl-top"><p class="headline">' + esc(p.headline) + '</p><div class="row" style="margin:0">' +
-      ('speechSynthesis' in window ? '<button class="btn" id="speak" type="button">🔊 Read aloud</button>' : "") +
-      '<button class="btn" id="bigtext" type="button" aria-pressed="' + bigText + '">' + (bigText ? "A− Normal text" : "A+ Bigger text") + "</button></div></div>";
+      ('speechSynthesis' in window ? '<button class="btn" id="speak" type="button">' + esc(T("read_aloud")) + "</button>" : "") +
+      '<button class="btn" id="bigtext" type="button" aria-pressed="' + bigText + '">' + esc(bigText ? T("normal") : T("bigger")) + "</button></div></div>";
     if (p.urgent_terms && p.urgent_terms.length) {
-      h += '<div class="urgent" role="note">⚠️ This note mentions <b>' + esc(p.urgent_terms.join(", ").toLowerCase()) +
-        "</b>. If you have these problems <b>right now</b>, get medical help immediately — call your local emergency number.</div>";
+      h += '<div class="urgent" role="note">' + T("urgent", { x: esc(lang === "en" ? p.urgent_terms.join(", ").toLowerCase() : p.urgent_terms.join(", ")) }) + "</div>";
     }
     if (p.health_problems.length || p.past_problems.length)
-      h += psec("🩺", "Health problems in this note", pitems(p.health_problems) + pitems(p.past_problems, "known from before"));
-    if (p.possible_problems.length) h += psec("🔎", "What the doctor is checking for (not confirmed yet)", pitems(p.possible_problems));
-    if (p.symptoms.length) h += psec("🤒", "How you were feeling", pitems(p.symptoms));
+      h += psec("🩺", T("sec_problems"), pitems(p.health_problems) + pitems(p.past_problems, T("known_before")));
+    if (p.possible_problems.length) h += psec("🔎", T("sec_checking"), pitems(p.possible_problems));
+    if (p.symptoms.length) h += psec("🤒", T("sec_feeling"), pitems(p.symptoms));
     if (p.medicines.length) {
-      h += psec("💊", "Your medicines", p.medicines.map(function (m) {
-        var aka = [m.medical_name ? "medical name: " + m.medical_name : "", m.also_known_as ? "also called " + m.also_known_as : ""].filter(Boolean).join(" · ");
+      h += psec("💊", T("sec_meds"), p.medicines.map(function (m) {
+        var aka = [m.medical_name ? T("medical_name") + m.medical_name : "", m.also_known_as ? T("also_called") + m.also_known_as : ""].filter(Boolean).join(" · ");
         return '<div class="pitem"><span class="nm">' + esc(m.name) + "</span>" + (aka ? '<span class="term">' + esc(aka) + "</span>" : "") +
           (m.status ? '<span class="chipok">' + esc(m.status) + "</span>" : "") +
-          '<dl class="medgrid"><dt>What it is for</dt><dd>' + esc(m.what_it_is_for) + (m.for_condition ? " (here: " + esc(m.for_condition) + ")" : "") +
-          "</dd><dt>How to take it</dt><dd>" + esc(m.how_to_take) + "</dd></dl></div>";
+          '<dl class="medgrid"><dt>' + esc(T("what_for")) + "</dt><dd>" + esc(m.what_it_is_for) + (m.for_condition ? " (" + esc(T("here")) + esc(m.for_condition) + ")" : "") +
+          "</dd><dt>" + esc(T("how_take")) + "</dt><dd>" + esc(m.how_to_take) + "</dd></dl></div>";
       }).join(""));
     }
     if (p.allergies.length) {
-      h += psec("⚠️", "Allergies — do NOT take these", p.allergies.map(function (a) {
-        return '<div class="pitem"><span class="nm">' + esc(a.avoid) + "</span>" + (a.reaction ? '<div class="ex">It caused: ' + esc(a.reaction) + "</div>" : "") +
+      h += psec("⚠️", T("sec_allergies"), p.allergies.map(function (a) {
+        return '<div class="pitem"><span class="nm">' + esc(a.avoid) + "</span>" + (a.reaction ? '<div class="ex">' + esc(T("it_caused")) + esc(a.reaction) + "</div>" : "") +
           '<div class="ex small muted">' + esc(a.note) + "</div></div>";
       }).join(""), "avoid");
     } else if (p.no_known_allergies) {
-      h += psec("✅", "Allergies", '<div class="pitem">The note says you have <b>no known allergies</b>.</div>', "good");
+      h += psec("✅", T("allergies"), '<div class="pitem">' + T("no_known") + "</div>", "good");
     }
     if (p.next_steps.length) {
-      h += psec("📋", "What to do next", '<ol class="steps">' + p.next_steps.map(function (s) {
+      h += psec("📋", T("sec_next"), (T("as_written") ? '<p class="asw">' + esc(T("as_written")) + "</p>" : "") + '<ol class="steps" lang="en">' + p.next_steps.map(function (s) {
         var already = /^(avoid|do not|don't|never|stop|no )/i.test(s.text);
-        return '<li class="' + (s.avoid ? "no" : "") + '">' + (s.avoid && !already ? "Do not: " : "") + esc(s.text) + "</li>";
+        return '<li class="' + (s.avoid ? "no" : "") + '">' + (s.avoid && !already ? esc(T("do_not")) : "") + esc(s.text) + "</li>";
       }).join("") + "</ol>");
     }
-    if (p.ruled_out.length) h += psec("👍", "Good news — the note says you do NOT have", pitems(p.ruled_out.map(function (i) { return { name: i.name, medical_term: i.medical_term }; })), "good");
-    if (p.family_history.length) h += psec("👪", "In your family", pitems(p.family_history));
+    if (p.ruled_out.length) h += psec("👍", T("sec_good"), pitems(p.ruled_out.map(function (i) { return { name: i.name, medical_term: i.medical_term }; })), "good");
+    if (p.family_history.length) h += psec("👪", T("sec_family"), pitems(p.family_history));
     if (p.glossary.length) {
-      h += psec("📖", "Doctor's short words explained", '<dl class="gloss">' + p.glossary.map(function (g) {
+      h += psec("📖", T("sec_gloss"), '<dl class="gloss">' + p.glossary.map(function (g) {
         return "<dt>" + esc(g.short) + "</dt><dd>" + esc(g.means) + "</dd>";
       }).join("") + "</dl>");
     }
@@ -652,26 +707,35 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
   }
   function spokenText(p) {
     var parts = [p.headline];
-    if (p.urgent_terms.length) parts.push("Important: this note mentions " + p.urgent_terms.join(", ") + ". If you have these problems right now, get medical help immediately.");
+    if (p.urgent_terms.length) parts.push(T("sp_important", { x: p.urgent_terms.join(", ") }));
     var names = function (l) { return l.map(function (i) { return i.name; }).join(", "); };
-    if (p.health_problems.length || p.past_problems.length) parts.push("Health problems: " + names(p.health_problems.concat(p.past_problems)) + ".");
-    if (p.possible_problems.length) parts.push("The doctor is checking for: " + names(p.possible_problems) + ". This is not confirmed.");
-    if (p.symptoms.length) parts.push("You were feeling: " + names(p.symptoms) + ".");
-    p.medicines.forEach(function (m) { parts.push("Medicine: " + m.name + ". " + m.what_it_is_for + " How to take it: " + m.how_to_take + "."); });
-    p.allergies.forEach(function (a) { parts.push("Allergy. Do not take " + a.avoid + (a.reaction ? ". It caused " + a.reaction : "") + "."); });
-    if (p.next_steps.length) parts.push("What to do next: " + p.next_steps.map(function (s) { return (s.avoid && !/^(avoid|do not|don't|never|stop|no )/i.test(s.text) ? "Do not: " : "") + s.text; }).join(". ") + ".");
-    if (p.ruled_out.length) parts.push("Good news. The note says you do not have: " + names(p.ruled_out) + ".");
+    if (p.health_problems.length || p.past_problems.length) parts.push(T("sp_problems") + names(p.health_problems.concat(p.past_problems)) + ".");
+    if (p.possible_problems.length) parts.push(T("sp_checking", { x: names(p.possible_problems) }));
+    if (p.symptoms.length) parts.push(T("sp_feeling") + names(p.symptoms) + ".");
+    p.medicines.forEach(function (m) { parts.push(T("sp_medicine") + m.name + ". " + m.what_it_is_for + " " + T("sp_how") + m.how_to_take + "."); });
+    p.allergies.forEach(function (a) { parts.push(T("sp_allergy", { x: a.avoid }) + (a.reaction ? " " + T("sp_caused", { x: a.reaction }) : "")); });
+    if (p.next_steps.length) parts.push(T("sp_next") + p.next_steps.map(function (s) { return (s.avoid && !/^(avoid|do not|don't|never|stop|no )/i.test(s.text) ? T("do_not") : "") + s.text; }).join(". ") + ".");
+    if (p.ruled_out.length) parts.push(T("sp_good") + names(p.ruled_out) + ".");
     parts.push(p.disclaimer);
-    return parts.join(" ").replace(/\.\./g, ".");
+    return parts.join(" ").replace(/([.।])\./g, "$1");
   }
   function stopSpeaking() { try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} }
+  function pickVoice(code) {
+    var vs = (window.speechSynthesis && speechSynthesis.getVoices()) || [], base = code.split("-")[0].toLowerCase();
+    var norm = function (v) { return String(v.lang || "").replace("_", "-").toLowerCase(); };
+    return { any: vs.length > 0, voice: vs.filter(function (v) { return norm(v) === code.toLowerCase(); })[0] ||
+                                        vs.filter(function (v) { return norm(v).split("-")[0] === base; })[0] || null };
+  }
+  if (window.speechSynthesis) { try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = function () {}; } catch (e) {} }
   function speak(p) {
     var btn = $("speak");
-    if (speechSynthesis.speaking) { stopSpeaking(); if (btn) btn.textContent = "🔊 Read aloud"; return; }
+    if (speechSynthesis.speaking) { stopSpeaking(); if (btn) btn.textContent = T("read_aloud"); return; }
+    var code = SPEECH_LANG[p.lang || lang] || "en-IN", pick = pickVoice(code);
+    if (pick.any && !pick.voice && code.indexOf("en") !== 0) { showError(T("no_voice", { name: LANG_NAMES[p.lang || lang] })); return; }
     var u = new SpeechSynthesisUtterance(spokenText(p));
-    u.rate = 0.92; u.lang = "en";
-    u.onend = function () { var b = $("speak"); if (b) b.textContent = "🔊 Read aloud"; };
-    if (btn) btn.textContent = "⏹ Stop reading";
+    u.rate = 0.92; u.lang = code; if (pick.voice) u.voice = pick.voice;
+    u.onend = function () { var b = $("speak"); if (b) b.textContent = T("read_aloud"); };
+    if (btn) btn.textContent = T("stop_reading");
     speechSynthesis.speak(u);
   }
 
@@ -704,9 +768,12 @@ footer{color:var(--muted);font-size:12.5px;padding:8px 16px 28px;text-align:cent
       '<span><i class="sw" style="background:var(--med)"></i>Medication</span><span><i class="sw" style="background:var(--alg)"></i>Allergy</span>' +
       '<span><s>negated</s></span><span><i>family / other</i></span><span>hover a term for codes</span></div><div class="hl">' + html + "</div>";
   }
-  setMode(store("clinote-mode") === "type" ? "type" : "photo");
+  mode = store("clinote-mode") === "type" ? "type" : "photo";
+  applyLang();
 })();
 </script>
 </body>
 </html>
 """
+PAGE = (PAGE.replace("/*UI_JSON*/", _js(UI)).replace("/*LANG_NAMES_JSON*/", _js(LANG_NAMES))
+        .replace("/*SPEECH_JSON*/", _js(SPEECH_LANG)))

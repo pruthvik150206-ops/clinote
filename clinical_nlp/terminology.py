@@ -89,6 +89,9 @@ BUILTIN: tuple[Concept, ...] = (
     _c("condition", "Bronchitis", "32398004", "J40", None, "acute bronchitis"),
     _c("condition", "Upper respiratory tract infection", "54150009", "J06.9", None, "URTI", "URI", "upper respiratory infection", "common cold", "viral URTI"),
     _c("condition", "Pharyngitis", "405737000", "J02.9", None, "tonsillitis", "throat infection"),
+    _c("condition", "Neutropenia", "165517008", "D70.9", None, "neutropaenia", "low neutrophil count", "low neutrophils"),
+    _c("condition", "Ectopic pregnancy", "34801009", "O00.90", None, "tubal pregnancy", "extrauterine pregnancy"),
+    _c("condition", "Fracture", "125605004", None, None, "fractured", "broken bone", "fractures"),
     # ---- symptoms / reactions --------------------------------------------
     _c("symptom", "Fever", "386661006", "R50.9", None, "pyrexia", "febrile", "high temperature", "high temp", "feverish"),
     _c("symptom", "Cough", "49727002", "R05.9", None, "coughing"),
@@ -116,6 +119,16 @@ BUILTIN: tuple[Concept, ...] = (
     _c("symptom", "Back pain", "161891005", "M54.9", None, "backache", "lumbago", "low back pain"),
     _c("symptom", "Wheezing", "56018004", "R06.2", None, "wheeze", "wheezes"),
     _c("symptom", "Joint pain", "57676002", "M25.50", None, "arthralgia", "joint ache"),
+    # ---- injuries / examination findings -------------------------------------
+    _c("symptom", "Laceration", "312608009", None, None, "lac", "lacerations", "cut wound"),
+    _c("symptom", "Epistaxis", "249366005", "R04.0", None, "nosebleed", "nose bleed", "nose bleeding", "bleeding from the nose", "nasal bleeding"),
+    _c("symptom", "Loss of consciousness", "419045004", None, None, "loss consc", "loss of consc", "lost consciousness", "unconscious", "blacked out"),
+    _c("symptom", "Syncope", "271594007", "R55", None, "fainting", "fainted", "passed out", "fainting spell"),
+    _c("symptom", "Fall", "1912002", None, None, "fell", "had a fall", "fallen", "fall at home"),
+    _c("symptom", "Contusion", "125667009", None, None, "bruise", "bruising", "bruised", "bruises"),
+    _c("symptom", "Tenderness", "247348008", None, None, "tender"),
+    _c("symptom", "Scar", "275322007", "L90.5", None, "scarring", "scars"),
+    _c("symptom", "Deformity", None, None, None, "deformed", "misshapen"),
     # ---- medications (RxNorm ingredient codes) ------------------------------
     _c("medication", "Metformin", None, None, "6809", "glucophage", "metformin hcl"),
     _c("medication", "Lisinopril", None, None, "29046", "zestril", "prinivil"),
