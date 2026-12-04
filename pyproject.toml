@@ -1,0 +1,19 @@
+[project]
+name = "clinical-nlp"
+version = "1.0.0"
+description = "Extract diseases, symptoms, medications, allergies and treatment recommendations from unstructured clinical notes"
+requires-python = ">=3.10"
+dependencies = ["flask>=3.0,<4"]
+
+[project.scripts]
+clinical-nlp = "clinical_nlp.cli:main"
+
+[tool.setuptools]
+packages = ["clinical_nlp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+ignore_missing_imports = true
+check_untyped_defs = true

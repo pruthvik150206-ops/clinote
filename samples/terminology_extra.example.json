@@ -1,0 +1,5 @@
+[
+  {"type": "condition", "preferred": "Dengue fever", "synonyms": ["dengue", "break bone fever"],
+   "snomed": "38362002", "icd10": "A90"},
+  {"type": "medication", "preferred": "Paracetamol 650", "synonyms": ["dolo 650"], "rxnorm": "161"}
+]
